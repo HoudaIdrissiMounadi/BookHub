@@ -49,7 +49,12 @@ RewriteRule .* - [F,L]
 RewriteRule ^catalogue$ public/index.php [L,QSA]
 RewriteRule ^livre/([0-9]+)/?.*$ public/livre.php?id=$1 [L,QSA]
 RewriteRule ^mon-compte$ public/mon-compte.php [L,QSA]
-RewriteRule ^admin$ admin/index.php [L,QSA]
+RewriteRule ^profile$ public/profile.php [L,QSA]
+RewriteRule ^favorites$ public/favorites.php [L,QSA]
+RewriteRule ^search$ public/search.php [L,QSA]
+RewriteRule ^login$ public/login.php [L,QSA]
+RewriteRule ^register$ public/register.php [L,QSA]
+RewriteRule ^admin/?$ admin/index.php [L,QSA]
 
 # Protection CSRF basique sur Referer pour POST
 RewriteCond %{REQUEST_METHOD} POST

@@ -77,7 +77,7 @@ $total_pages = ceil($stmt_count->fetchColumn() / $limit);
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Gestion Membres - BookHub Admin</title>
-    <link rel="stylesheet" href="../assets/css/style.css">
+    <link rel="stylesheet" href="/assets/css/style.css">
     <style>
         .admin-main { margin-left: 280px; padding: 2rem; }
         .sidebar { background: #1a1a20; color: white; width: 250px; min-height: 100vh; padding: 2rem; position: fixed; }
@@ -97,8 +97,8 @@ $total_pages = ceil($stmt_count->fetchColumn() / $limit);
             <a href="#">Emprunts</a>
             <a href="#">Réservations</a>
             <hr style="border: 0; border-top: 1px solid #333; margin: 1rem 0;">
-            <a href="../index.php">Voir le site</a>
-            <a href="logout.php">Déconnexion</a>
+            <a href="/">Voir le site</a>
+            <a href="/public/logout.php">Déconnexion</a>
         </nav>
     </div>
 
@@ -177,7 +177,7 @@ $total_pages = ceil($stmt_count->fetchColumn() / $limit);
         <?php if ($total_pages > 1): ?>
             <div class="pagination">
                 <?php for ($i = 1; $i <= $total_pages; $i++): ?>
-                    <a href="?page=<?php echo $i; ?>&search=<?php echo urlencode($search); ?>" class="<?php echo $page === $i ? 'active' : ''; ?>">
+                    <a href="?page=<?php echo $i; ?>&search=<?php echo urlencode($search); ?>" class="btn <?php echo $page === $i ? 'btn-primary' : 'btn-glass'; ?>">
                         <?php echo $i; ?>
                     </a>
                 <?php endfor; ?>

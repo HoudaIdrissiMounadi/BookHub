@@ -52,7 +52,7 @@ $livres_dispo = $pdo->query("SELECT id, titre FROM livres WHERE disponible = 1 O
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Détail Membre - BookHub Admin</title>
-    <link rel="stylesheet" href="../assets/css/style.css">
+    <link rel="stylesheet" href="/assets/css/style.css">
     <style>
         .admin-main { margin-left: 280px; padding: 2rem; }
         .sidebar { background: #1a1a20; color: white; width: 250px; min-height: 100vh; padding: 2rem; position: fixed; }
@@ -69,7 +69,7 @@ $livres_dispo = $pdo->query("SELECT id, titre FROM livres WHERE disponible = 1 O
             <a href="add_book.php">Ajouter un livre</a>
             <a href="membres.php" class="active">Membres</a>
             <hr style="border: 0; border-top: 1px solid #333; margin: 1rem 0;">
-            <a href="logout.php">Déconnexion</a>
+            <a href="/public/logout.php">Déconnexion</a>
         </nav>
     </div>
 

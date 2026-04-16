@@ -66,7 +66,7 @@ $total_emprunts_historique = count($emprunts);
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Mon Compte - BookHub Pro</title>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="../assets/css/style.css">
+    <link rel="stylesheet" href="/assets/css/style.css">
     <style>
         body.public-body { background: #0f0f13; color: #e0e0e0; font-family: 'DM Sans', sans-serif; }
         .account-tabs { display: flex; gap: 2rem; border-bottom: 1px solid #333; margin-bottom: 3rem; margin-top: 2rem; }
@@ -97,11 +97,11 @@ $total_emprunts_historique = count($emprunts);
 <body class="public-body">
     <header class="main-header">
         <div class="container">
-            <h1><a href="index.php" style="color: white; text-decoration: none;">BookHub Pro</a></h1>
+            <h1><a href="/" style="color: white; text-decoration: none;">BookHub Pro</a></h1>
             <nav>
-                <a href="index.php">Catalogue</a>
-                <a href="mon-compte.php" class="active">Mon Compte</a>
-                <a href="logout.php">Déconnexion</a>
+                <a href="/catalogue">Catalogue</a>
+                <a href="/mon-compte" class="active">Mon Compte</a>
+                <a href="/public/logout.php">Déconnexion</a>
             </nav>
         </div>
     </header>
@@ -147,7 +147,7 @@ $total_emprunts_historique = count($emprunts);
                         <tr>
                             <td>
                                 <div style="display: flex; align-items: center; gap: 1rem;">
-                                    <img src="../uploads/<?php echo $e['image'] ?: 'placeholder.jpg'; ?>" width="40" height="60" style="object-fit: cover;">
+                                    <img src="/uploads/<?php echo $e['image'] ?: 'placeholder.jpg'; ?>" width="40" height="60" style="object-fit: cover;">
                                     <?php echo htmlspecialchars($e['titre']); ?>
                                 </div>
                             </td>

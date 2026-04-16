@@ -35,6 +35,9 @@ CREATE TABLE `membres` (
   `mot_de_passe` VARCHAR(255) NOT NULL,
   `date_inscription` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   `actif` TINYINT(1) DEFAULT 1,
+  `role` ENUM('membre', 'admin') DEFAULT 'membre',
+  `avatar` VARCHAR(255) DEFAULT NULL,
+  `bio` TEXT DEFAULT NULL,
   `reset_token` VARCHAR(255) DEFAULT NULL,
   `reset_token_expires` DATETIME DEFAULT NULL,
   PRIMARY KEY (`id`),
@@ -90,6 +93,21 @@ CREATE TABLE `avis` (
   PRIMARY KEY (`id`),
   FOREIGN KEY (`livre_id`) REFERENCES `livres`(`id`) ON DELETE CASCADE,
   FOREIGN KEY (`membre_id`) REFERENCES `membres`(`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ---------------------------------------------------------
+-- Table structure for favorites
+-- ---------------------------------------------------------
+DROP TABLE IF EXISTS `favorites`;
+CREATE TABLE `favorites` (
+  `id` INT(11) NOT NULL AUTO_INCREMENT,
+  `user_id` INT(11) NOT NULL,
+  `book_id` INT(11) NOT NULL,
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  FOREIGN KEY (`user_id`) REFERENCES `membres`(`id`) ON DELETE CASCADE,
+  FOREIGN KEY (`book_id`) REFERENCES `livres`(`id`) ON DELETE CASCADE,
+  UNIQUE KEY `unique_fav` (`user_id`, `book_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------

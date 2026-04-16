@@ -1,11 +1,11 @@
 <?php
 /**
- * BookHub Pro - Détail Livre
+ * BookHub Pro - Détail Livre (V2)
  */
 require_once '../includes/config.php';
 require_once '../includes/db.php';
 require_once '../includes/functions.php';
-require_once '../includes/auth_membre.php';
+require_once '../includes/auth.php';
 
 $id = isset($_GET['id']) ? (int)$_GET['id'] : 0;
 $book = get_book_by_id($pdo, $id);
@@ -15,248 +15,266 @@ if (!$book) {
     exit;
 }
 
-$membre_id = $_SESSION['membre_id'] ?? null;
+$user_id = $_SESSION['membre_id'] ?? null;
 $message = '';
 
 // Traitement Actions
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && $membre_id) {
-    if (!verify_csrf_token($_POST['csrf_token'])) {
-        die("CSRF Token invalid");
-    }
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && $user_id) {
+    if (!verify_csrf_token($_POST['csrf_token'])) die("CSRF invalid");
 
     if (isset($_POST['action'])) {
         switch ($_POST['action']) {
-            case 'emprunter':
-                if (emprunter_livre($pdo, $id, $membre_id)) {
-                    $message = "Livre emprunté avec succès !";
-                    $book = get_book_by_id($pdo, $id); // Refresh
-                }
-                break;
-            case 'reserver':
-                $stmt = $pdo->prepare("INSERT INTO reservations (livre_id, membre_id) VALUES (?, ?)");
-                $stmt->execute([$id, $membre_id]);
-                $message = "Réservation enregistrée.";
-                break;
-            case 'avis':
-                $note = (int)$_POST['note'];
-                $commentaire = htmlspecialchars($_POST['commentaire']);
+            case 'review':
+                $rating = (int)$_POST['rating'];
+                $comment = htmlspecialchars($_POST['comment']);
                 $stmt = $pdo->prepare("INSERT INTO avis (livre_id, membre_id, note, commentaire) VALUES (?, ?, ?, ?)");
-                $stmt->execute([$id, $membre_id, $note, $commentaire]);
+                $stmt->execute([$id, $user_id, $rating, $comment]);
                 $message = "Merci pour votre avis !";
-                $book = get_book_by_id($pdo, $id); // Refresh
+                $book = get_book_by_id($pdo, $id);
                 break;
         }
     }
 }
 
-// Récupérer avis
-$stmt = $pdo->prepare("SELECT a.*, m.prenom FROM avis a JOIN membres m ON a.membre_id = m.id WHERE a.livre_id = ? ORDER BY a.date_avis DESC LIMIT 10");
+// Avis
+$stmt = $pdo->prepare("SELECT a.*, m.prenom, m.avatar FROM avis a JOIN membres m ON a.membre_id = m.id WHERE a.livre_id = ? ORDER BY a.date_avis DESC LIMIT 10");
 $stmt->execute([$id]);
 $reviews = $stmt->fetchAll();
 
-// Livres similaires
-$stmt = $pdo->prepare("SELECT * FROM livres WHERE categorie = ? AND id != ? LIMIT 4");
+// Similaires
+$stmt = $pdo->prepare("SELECT * FROM livres WHERE categorie = ? AND id != ? ORDER BY RAND() LIMIT 4");
 $stmt->execute([$book['categorie'], $id]);
-$similar_books = $stmt->fetchAll();
+$similar = $stmt->fetchAll();
 
-// Vérifier si déjà emprunté par l'utilisateur
-$emprunt_en_cours = null;
-if ($membre_id) {
-    $stmt = $pdo->prepare("SELECT * FROM emprunts WHERE livre_id = ? AND membre_id = ? AND statut = 'en_cours'");
-    $stmt->execute([$id, $membre_id]);
-    $emprunt_en_cours = $stmt->fetch();
-}
-
-// Date de retour si indisponible
-$date_retour = null;
-if (!$book['disponible']) {
-    $stmt = $pdo->prepare("SELECT date_retour_prevue FROM emprunts WHERE livre_id = ? AND statut = 'en_cours' ORDER BY date_retour_prevue ASC LIMIT 1");
-    $stmt->execute([$id]);
-    $date_retour = $stmt->fetchColumn();
+// Est favori ?
+$is_fav = false;
+if ($user_id) {
+    $stmt = $pdo->prepare("SELECT id FROM favorites WHERE user_id = ? AND book_id = ?");
+    $stmt->execute([$user_id, $id]);
+    $is_fav = (bool)$stmt->fetch();
 }
 ?>
 <!DOCTYPE html>
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo htmlspecialchars($book['titre']); ?> - BookHub Pro</title>
-    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="../assets/css/style.css">
+    <link rel="stylesheet" href="/assets/css/style.css">
     <style>
-        body.public-body { background: #0f0f13; color: #e0e0e0; font-family: 'DM Sans', sans-serif; }
-        .book-detail-grid { display: grid; grid-template-columns: 400px 1fr; gap: 4rem; margin-top: 3rem; }
-        .book-cover img { width: 100%; border-radius: 20px; box-shadow: 0 20px 40px rgba(0,0,0,0.5); }
-        .book-info h1 { font-family: 'Playfair Display', serif; font-size: 3rem; margin-bottom: 0.5rem; }
-        .author { font-size: 1.5rem; color: #bb86fc; margin-bottom: 2rem; }
-        .meta-info { display: flex; gap: 2rem; margin-bottom: 2rem; color: #999; }
-        .description { font-size: 1.1rem; line-height: 1.8; margin-bottom: 3rem; }
+        .book-hero { display: grid; grid-template-columns: 450px 1fr; gap: 5rem; padding: 6rem 0; align-items: start; }
+        .hero-cover img { width: 100%; border-radius: 20px; box-shadow: 0 30px 60px rgba(0,0,0,0.6); }
+        .hero-content h1 { font-size: 4rem; margin-bottom: 0.5rem; line-height: 1.1; }
+        .hero-content .author { font-size: 1.5rem; color: var(--primary); margin-bottom: 2rem; }
+        .synopsis { font-size: 1.15rem; color: var(--text-muted); line-height: 1.8; margin-bottom: 3rem; }
+        .synopsis-content.collapsed { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+        .read-more-btn { background: none; border: none; color: var(--primary); cursor: pointer; font-weight: bold; margin-top: 10px; }
 
-        .action-box { background: #1a1a20; padding: 2rem; border-radius: 15px; margin-bottom: 3rem; }
-        .stars { color: #ffb400; font-size: 1.2rem; }
+        .rating-stars { display: flex; gap: 5px; cursor: pointer; font-size: 1.5rem; }
+        .star { color: #333; transition: 0.2s; }
+        .star.active { color: var(--accent); }
 
-        .reviews-section { margin-top: 5rem; }
-        .review-card { background: #1a1a20; padding: 1.5rem; border-radius: 10px; margin-bottom: 1.5rem; }
-        .review-header { display: flex; justify-content: space-between; margin-bottom: 1rem; }
+        .review-card { padding: 2rem; margin-bottom: 2rem; }
+        .review-avatar { width: 50px; height: 50px; border-radius: 50%; object-fit: cover; }
 
-        .similar-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2rem; margin-top: 2rem; }
-        .similar-card img { width: 100%; height: 250px; object-fit: cover; border-radius: 10px; }
-
-        .badge { padding: 5px 15px; border-radius: 20px; font-weight: bold; }
-        .badge-dispo { background: #27ae60; }
-        .badge-indispo { background: #e74c3c; }
-
-        textarea { width: 100%; background: #2a2a35; border: none; color: white; padding: 1rem; border-radius: 10px; margin-top: 1rem; }
-        select.note-select { background: #2a2a35; color: white; border: none; padding: 0.5rem; border-radius: 5px; }
+        .breadcrumb { display: flex; gap: 10px; color: var(--text-muted); font-size: 0.9rem; margin-bottom: 2rem; }
+        .breadcrumb a:hover { color: var(--primary); }
     </style>
 </head>
 <body class="public-body">
     <header class="main-header">
         <div class="container">
-            <h1><a href="index.php" style="color: white; text-decoration: none;">BookHub Pro</a></h1>
-            <nav>
-                <a href="index.php">Catalogue</a>
-                <?php if (isset($_SESSION['membre_id'])): ?>
-                    <a href="mon-compte.php">Mon Compte</a>
-                    <a href="logout.php">Déconnexion</a>
-                <?php else: ?>
-                    <a href="login.php">Connexion</a>
-                <?php endif; ?>
+            <h1><a href="/">BookHub Pro</a></h1>
+            <nav class="nav-links">
+                <a href="/catalogue">Catalogue</a>
+                <a href="/favorites.php">Mes Favoris</a>
+                <a href="/profile.php">Mon Profil</a>
             </nav>
         </div>
     </header>
 
-    <div class="container">
-        <?php if ($message): ?>
-            <div class="alert success" style="margin-top: 2rem;"><?php echo $message; ?></div>
-        <?php endif; ?>
-
-        <div class="book-detail-grid">
-            <div class="book-cover">
-                <?php if ($book['image']): ?>
-                    <img src="../uploads/<?php echo htmlspecialchars($book['image']); ?>" alt="<?php echo htmlspecialchars($book['titre']); ?>">
-                <?php else: ?>
-                    <div style="height: 500px; background: #1a1a20; display: flex; align-items: center; justify-content: center; border-radius: 20px;">Pas d'image</div>
-                <?php endif; ?>
-            </div>
-
-            <div class="book-info">
-                <h1><?php echo htmlspecialchars($book['titre']); ?></h1>
-                <p class="author">Par <?php echo htmlspecialchars($book['auteur']); ?></p>
-
-                <div class="meta-info">
-                    <span>Année : <?php echo $book['annee']; ?></span>
-                    <span>Catégorie : <?php echo htmlspecialchars($book['categorie']); ?></span>
-                    <span>ISBN : <?php echo htmlspecialchars($book['isbn']); ?></span>
-                </div>
-
-                <div style="margin-bottom: 2rem;">
-                    <span class="stars">
-                        <?php
-                        $note = round($book['note_moyenne'] ?? 0);
-                        echo str_repeat('★', $note) . str_repeat('☆', 5 - $note);
-                        ?>
-                    </span>
-                    <span style="margin-left: 10px; color: #999;">(<?php echo round($book['note_moyenne'] ?? 0, 1); ?>/5)</span>
-                    <span style="margin-left: 20px; color: #999;">🔥 <?php echo $book['total_emprunts']; ?> emprunts</span>
-                </div>
-
-                <div class="description">
-                    <?php echo nl2br(htmlspecialchars($book['description'] ?? 'Aucune description disponible.')); ?>
-                </div>
-
-                <div class="action-box">
-                    <div style="margin-bottom: 1.5rem;">
-                        Statut :
-                        <?php if ($book['disponible']): ?>
-                            <span class="badge badge-dispo">Disponible</span>
-                        <?php else: ?>
-                            <span class="badge badge-indispo">Emprunté</span>
-                            <small style="display: block; margin-top: 5px; color: #999;">
-                                Prévu le : <?php echo date('d/m/Y', strtotime($date_retour)); ?>
-                            </small>
-                        <?php endif; ?>
-                    </div>
-
-                    <?php if ($membre_id): ?>
-                        <form action="livre.php?id=<?php echo $id; ?>" method="POST">
-                            <input type="hidden" name="csrf_token" value="<?php echo $_SESSION[CSRF_TOKEN_NAME]; ?>">
-
-                            <?php if ($book['disponible']): ?>
-                                <button type="submit" name="action" value="emprunter" class="btn">Emprunter ce livre</button>
-                            <?php elseif ($emprunt_en_cours): ?>
-                                <div class="alert success">Vous avez ce livre. Retour prévu le <?php echo date('d/m/Y', strtotime($emprunt_en_cours['date_retour_prevue'])); ?></div>
-                            <?php else: ?>
-                                <button type="submit" name="action" value="reserver" class="btn btn-edit">Réserver le prochain exemplaire</button>
-                            <?php endif; ?>
-                        </form>
-                    <?php else: ?>
-                        <p><a href="login.php" style="color: var(--accent);">Connectez-vous</a> pour emprunter ou réserver ce livre.</p>
-                    <?php endif; ?>
-                </div>
-            </div>
+    <main class="container">
+        <div class="breadcrumb" style="margin-top: 3rem;">
+            <a href="/">Accueil</a> / <a href="/catalogue?category=<?php echo urlencode($book['categorie']); ?>"><?php echo htmlspecialchars($book['categorie']); ?></a> / <span><?php echo htmlspecialchars($book['titre']); ?></span>
         </div>
 
-        <section class="reviews-section">
-            <h2>Avis des lecteurs</h2>
-            <?php if ($membre_id): ?>
-                <div class="review-card">
-                    <h3>Laisser un avis</h3>
-                    <form action="livre.php?id=<?php echo $id; ?>" method="POST">
-                        <input type="hidden" name="csrf_token" value="<?php echo $_SESSION[CSRF_TOKEN_NAME]; ?>">
-                        <input type="hidden" name="action" value="avis">
-                        <div style="margin-top: 1rem;">
-                            Note :
-                            <select name="note" class="note-select" required>
-                                <option value="5">5 - Excellent</option>
-                                <option value="4">4 - Très bon</option>
-                                <option value="3">3 - Moyen</option>
-                                <option value="2">2 - Décevant</option>
-                                <option value="1">1 - À éviter</option>
-                            </select>
-                        </div>
-                        <textarea name="commentaire" rows="4" placeholder="Votre commentaire..." required></textarea>
-                        <button type="submit" class="btn" style="margin-top: 1rem;">Publier mon avis</button>
-                    </form>
-                </div>
-            <?php else: ?>
-                <p style="margin-bottom: 2rem;"><a href="login.php" style="color: var(--accent);">Connectez-vous</a> pour laisser un avis.</p>
-            <?php endif; ?>
+        <section class="book-hero">
+            <div class="hero-cover animate-up">
+                <img src="/uploads/<?php echo $book['image'] ?: 'placeholder.jpg'; ?>" alt="">
+            </div>
 
-            <?php if (empty($reviews)): ?>
-                <p>Aucun avis pour le moment.</p>
-            <?php else: ?>
-                <?php foreach ($reviews as $rev): ?>
-                    <div class="review-card">
-                        <div class="review-header">
-                            <strong><?php echo htmlspecialchars($rev['prenom']); ?></strong>
-                            <span class="stars"><?php echo str_repeat('★', $rev['note']) . str_repeat('☆', 5 - $rev['note']); ?></span>
-                        </div>
-                        <p><?php echo nl2br(htmlspecialchars($rev['commentaire'])); ?></p>
-                        <small style="color: #666; display: block; margin-top: 1rem;"><?php echo date('d/m/Y', strtotime($rev['date_avis'])); ?></small>
+            <div class="hero-content">
+                <span class="badge badge-dispo" style="position: static; margin-bottom: 1rem; display: inline-block;">
+                    <?php echo htmlspecialchars($book['categorie']); ?>
+                </span>
+                <h1 class="font-title"><?php echo htmlspecialchars($book['titre']); ?></h1>
+                <p class="author">Par <?php echo htmlspecialchars($book['auteur']); ?></p>
+
+                <div style="display: flex; gap: 2rem; align-items: center; margin-bottom: 3rem;">
+                    <div style="font-size: 2rem; font-weight: bold; color: var(--accent);">
+                        <?php echo round($book['note_moyenne'] ?? 0, 1); ?> <span style="font-size: 1rem; color: #666;">/ 5</span>
                     </div>
-                <?php endforeach; ?>
-            <?php endif; ?>
+                    <div style="color: var(--text-muted);">
+                        <?php echo str_repeat('★', round($book['note_moyenne'] ?? 0)); ?>
+                        (<?php echo $book['total_emprunts']; ?> lecteurs)
+                    </div>
+                </div>
+
+                <div class="synopsis">
+                    <div id="synopsis-box" class="synopsis-content collapsed">
+                        <?php echo nl2br(htmlspecialchars($book['description'] ?? 'Pas de synopsis disponible.')); ?>
+                    </div>
+                    <?php if(strlen($book['description'] ?? '') > 300): ?>
+                        <button class="read-more-btn" onclick="toggleSynopsis()">Lire plus</button>
+                    <?php endif; ?>
+                </div>
+
+                <div style="display: flex; gap: 1.5rem;">
+                    <?php if($book['disponible']): ?>
+                        <button class="btn btn-primary" style="padding: 1rem 3rem; font-size: 1.1rem;">Emprunter</button>
+                    <?php else: ?>
+                        <button class="btn" style="background: #333; color: #666;" disabled>Indisponible</button>
+                    <?php endif; ?>
+
+                    <button id="favBtn" class="btn" onclick="toggleFavorite(<?php echo $id; ?>)" style="background: var(--glass); font-size: 1.5rem;">
+                        <?php echo $is_fav ? '❤️' : '🤍'; ?>
+                    </button>
+                </div>
+            </div>
         </section>
 
-        <section style="margin-top: 5rem; margin-bottom: 5rem;">
-            <h2>Dans la même catégorie</h2>
-            <div class="similar-grid">
-                <?php foreach ($similar_books as $sim): ?>
-                    <div class="similar-card">
-                        <a href="livre.php?id=<?php echo $sim['id']; ?>" style="text-decoration: none; color: inherit;">
-                            <?php if ($sim['image']): ?>
-                                <img src="../uploads/<?php echo htmlspecialchars($sim['image']); ?>" alt="">
-                            <?php else: ?>
-                                <div style="height: 250px; background: #1a1a20; border-radius: 10px;"></div>
-                            <?php endif; ?>
-                            <h4 style="margin-top: 10px;"><?php echo htmlspecialchars($sim['titre']); ?></h4>
-                            <p style="font-size: 0.8rem; color: #999;"><?php echo htmlspecialchars($sim['auteur']); ?></p>
-                        </a>
+        <section style="margin: 6rem 0;">
+            <h2 class="font-title" style="font-size: 2.5rem; margin-bottom: 3rem;">Avis des lecteurs</h2>
+
+            <?php if($user_id): ?>
+                <div class="glass-card" style="padding: 3rem; margin-bottom: 4rem;">
+                    <h3>Laissez votre empreinte</h3>
+                    <form action="livre.php?id=<?php echo $id; ?>" method="POST">
+                        <input type="hidden" name="csrf_token" value="<?php echo $_SESSION[CSRF_TOKEN_NAME]; ?>">
+                        <input type="hidden" name="action" value="review">
+
+                        <div class="form-group">
+                            <label>Note</label>
+                            <div class="rating-stars" id="starContainer">
+                                <span class="star" data-value="1">★</span>
+                                <span class="star" data-value="2">★</span>
+                                <span class="star" data-value="3">★</span>
+                                <span class="star" data-value="4">★</span>
+                                <span class="star" data-value="5">★</span>
+                            </div>
+                            <input type="hidden" name="rating" id="ratingInput" value="5">
+                        </div>
+
+                        <div class="form-group">
+                            <label>Commentaire</label>
+                            <textarea name="comment" rows="4" style="width: 100%; background: rgba(255,255,255,0.05); border: 1px solid var(--glass-border); border-radius: 10px; color: white; padding: 1rem;" placeholder="Partagez votre avis sur cet ouvrage..."></textarea>
+                        </div>
+                        <button type="submit" class="btn btn-primary">Publier l'avis</button>
+                    </form>
+                </div>
+            <?php endif; ?>
+
+            <div class="reviews-grid">
+                <?php foreach($reviews as $rev): ?>
+                    <div class="glass-card review-card">
+                        <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 1.5rem;">
+                            <div style="display: flex; gap: 1rem; align-items: center;">
+                                <?php if($rev['avatar']): ?>
+                                    <img src="/uploads/avatars/<?php echo $rev['avatar']; ?>" class="review-avatar">
+                                <?php else: ?>
+                                    <div class="review-avatar" style="background: var(--primary); display: flex; align-items: center; justify-content: center; font-weight: bold; color: white;">
+                                        <?php echo strtoupper(substr($rev['prenom'], 0, 1)); ?>
+                                    </div>
+                                <?php endif; ?>
+                                <div>
+                                    <h4 style="margin: 0;"><?php echo htmlspecialchars($rev['prenom']); ?></h4>
+                                    <small style="color: var(--text-muted);"><?php echo date('d/m/Y', strtotime($rev['date_avis'])); ?></small>
+                                </div>
+                            </div>
+                            <div style="color: var(--accent);">
+                                <?php echo str_repeat('★', $rev['note']); ?>
+                            </div>
+                        </div>
+                        <p style="color: var(--text-main); font-size: 1rem;"><?php echo nl2br(htmlspecialchars($rev['commentaire'])); ?></p>
                     </div>
                 <?php endforeach; ?>
             </div>
         </section>
-    </div>
+
+        <section style="margin: 6rem 0;">
+            <h2 class="font-title" style="font-size: 2.5rem; margin-bottom: 3rem;">Dans le même registre</h2>
+            <div class="book-grid">
+                <?php foreach($similar as $book): ?>
+                    <div class="book-card-wrapper">
+                        <div class="book-card">
+                            <div class="card-inner">
+                                <a href="/livre/<?php echo $book['id']; ?>">
+                                    <div class="book-image" style="height: 250px;">
+                                        <img src="/uploads/<?php echo $book['image'] ?: 'placeholder.jpg'; ?>" alt="">
+                                    </div>
+                                    <div class="card-content">
+                                        <h3><?php echo htmlspecialchars($book['titre']); ?></h3>
+                                        <p style="color: var(--text-muted); font-size: 0.8rem;"><?php echo htmlspecialchars($book['auteur']); ?></p>
+                                    </div>
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+        </section>
+    </main>
+
+    <script>
+        function toggleSynopsis() {
+            const box = document.getElementById('synopsis-box');
+            const btn = event.currentTarget;
+            if (box.classList.contains('collapsed')) {
+                box.classList.remove('collapsed');
+                btn.textContent = 'Lire moins';
+            } else {
+                box.classList.add('collapsed');
+                btn.textContent = 'Lire plus';
+            }
+        }
+
+        // Stars handling
+        const stars = document.querySelectorAll('.star');
+        const ratingInput = document.getElementById('ratingInput');
+        stars.forEach(s => {
+            s.addEventListener('click', () => {
+                const val = s.dataset.value;
+                ratingInput.value = val;
+                stars.forEach(st => {
+                    st.classList.toggle('active', st.dataset.value <= val);
+                });
+            });
+            s.addEventListener('mouseover', () => {
+                const val = s.dataset.value;
+                stars.forEach(st => {
+                    st.style.color = st.dataset.value <= val ? 'var(--accent)' : '#333';
+                });
+            });
+            s.addEventListener('mouseout', () => {
+                const val = ratingInput.value;
+                stars.forEach(st => {
+                    st.style.color = st.dataset.value <= val ? 'var(--accent)' : '#333';
+                });
+            });
+        });
+
+        function toggleFavorite(id) {
+            const btn = document.getElementById('favBtn');
+            fetch('api/toggle_favorite.php', {
+                method: 'POST',
+                body: JSON.stringify({ book_id: id }),
+                headers: { 'Content-Type': 'application/json' }
+            })
+            .then(res => res.json())
+            .then(data => {
+                btn.textContent = data.status === 'added' ? '❤️' : '🤍';
+                btn.classList.add('animate-pulse'); // Add pulse animation via CSS if defined
+            });
+        }
+    </script>
 </body>
 </html>

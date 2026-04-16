@@ -1,13 +1,13 @@
 <?php
 /**
- * BookHub Pro - Admin Dashboard
+ * BookHub Pro - Admin Dashboard (V2)
  */
 require_once '../includes/config.php';
 require_once '../includes/db.php';
 require_once '../includes/functions.php';
 require_once '../includes/auth.php';
 
-redirect_if_not_logged_in();
+require_admin();
 
 // Actions
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
@@ -15,200 +15,257 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
     if ($_POST['action'] === 'marquer_rendu') {
         retourner_livre($pdo, (int)$_POST['emprunt_id']);
-        header('Location: index.php?msg=Livre marqué comme rendu');
+        header('Location: /admin?msg=Livre marqué comme rendu');
         exit;
     }
 }
 
 $stats = get_dashboard_stats($pdo);
 $retards = get_emprunts_en_retard($pdo);
-
-// Derniers logs
 $logs = $pdo->query("SELECT * FROM logs ORDER BY created_at DESC LIMIT 20")->fetchAll();
+
+// Charts specific data
+$cat_data = $stats['categories_stats'];
+$reg_data = $pdo->query("SELECT DATE(date_inscription) as d, COUNT(*) as nb FROM membres WHERE date_inscription >= DATE_SUB(CURDATE(), INTERVAL 30 DAY) GROUP BY d ORDER BY d ASC")->fetchAll();
+
+// Top 10 books
+$top_books = $pdo->query("SELECT l.*, AVG(a.note) as avg_note, COUNT(a.id) as nb_avis
+                          FROM livres l LEFT JOIN avis a ON l.id = a.livre_id
+                          GROUP BY l.id ORDER BY avg_note DESC, nb_avis DESC LIMIT 10")->fetchAll();
+
+// Latest members
+$latest_members = $pdo->query("SELECT * FROM membres ORDER BY date_inscription DESC LIMIT 5")->fetchAll();
 ?>
 <!DOCTYPE html>
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Tableau de bord - BookHub Pro Admin</title>
-    <link rel="stylesheet" href="../assets/css/style.css">
+    <title>Dashboard Admin - BookHub Pro</title>
+    <link rel="stylesheet" href="/assets/css/style.css">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <style>
-        .stats-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 1.5rem; margin-bottom: 2rem; }
-        .stat-card { background: white; padding: 1.5rem; border-radius: 10px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
-        .stat-card h3 { font-size: 0.8rem; color: #666; text-transform: uppercase; margin-bottom: 0.5rem; }
-        .stat-card .value { font-size: 2rem; font-weight: bold; color: var(--secondary-color); }
+        .admin-layout { display: flex; min-height: 100vh; }
+        .sidebar { width: 280px; background: #1a1a25; border-right: 1px solid var(--glass-border); position: fixed; height: 100vh; padding: 2rem; }
+        .main-content { flex: 1; margin-left: 280px; padding: 3rem; background: #0b0b14; }
 
-        .alert-retard { background: #fff5f5; border: 1px solid #feb2b2; padding: 1.5rem; border-radius: 10px; margin-bottom: 2rem; }
-        .alert-retard h2 { color: #c53030; margin-bottom: 1rem; }
+        .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.5rem; margin-bottom: 3rem; }
+        .kpi-card { padding: 1.5rem; border-left: 4px solid var(--primary); }
+        .kpi-card h4 { color: var(--text-muted); font-size: 0.8rem; text-transform: uppercase; }
+        .kpi-card .value { font-size: 1.8rem; font-weight: bold; margin-top: 5px; }
 
-        .dashboard-row { display: grid; grid-template-columns: 2fr 1fr; gap: 2rem; margin-bottom: 2rem; }
-        .chart-container { background: white; padding: 1.5rem; border-radius: 10px; }
+        .chart-row { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; margin-bottom: 3rem; }
+        .chart-card { background: var(--card-bg); padding: 2rem; border-radius: 15px; border: 1px solid var(--glass-border); }
 
-        .top-books { background: white; padding: 1.5rem; border-radius: 10px; }
-        .progress-bar { height: 8px; background: #eee; border-radius: 4px; margin-top: 5px; overflow: hidden; }
-        .progress-fill { height: 100%; background: var(--primary-color); }
+        .admin-table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
+        .admin-table th { text-align: left; padding: 1rem; color: var(--primary); border-bottom: 1px solid var(--glass-border); }
+        .admin-table td { padding: 1rem; border-bottom: 1px solid rgba(255,255,255,0.05); }
 
-        .sidebar { background: #1a1a20; color: white; width: 250px; min-height: 100vh; padding: 2rem; position: fixed; }
-        .admin-main { margin-left: 280px; padding: 2rem; }
-        .sidebar-nav a { display: block; color: #999; text-decoration: none; padding: 0.8rem 0; transition: 0.3s; }
-        .sidebar-nav a:hover, .sidebar-nav a.active { color: white; }
+        .member-avatar { width: 35px; height: 35px; border-radius: 50%; background: var(--gradient-primary); display: flex; align-items: center; justify-content: center; font-size: 0.8rem; font-weight: bold; }
     </style>
 </head>
-<body class="admin-body">
-    <div class="sidebar">
-        <h2>BookHub Admin</h2>
-        <nav class="sidebar-nav" style="margin-top: 3rem;">
-            <a href="index.php" class="active">Dashboard</a>
-            <a href="add_book.php">Ajouter un livre</a>
-            <a href="membres.php">Membres</a>
-            <a href="#">Emprunts</a>
-            <a href="#">Réservations</a>
-            <hr style="border: 0; border-top: 1px solid #333; margin: 1rem 0;">
-            <a href="../index.php">Voir le site</a>
-            <a href="logout.php">Déconnexion</a>
-        </nav>
+<body class="public-body">
+    <div class="admin-layout">
+        <aside class="sidebar">
+            <h2 class="font-title" style="margin-bottom: 3rem; color: var(--primary);">BookHub Admin</h2>
+            <nav class="sidebar-nav">
+                <a href="index.php" style="display: block; padding: 1rem 0; color: white;">📊 Dashboard</a>
+                <a href="#" style="display: block; padding: 1rem 0; color: var(--text-muted);">📚 Livres</a>
+                <a href="membres.php" style="display: block; padding: 1rem 0; color: var(--text-muted);">👥 Membres</a>
+                <a href="#" style="display: block; padding: 1rem 0; color: var(--text-muted);">💬 Avis</a>
+                <hr style="border: 0; border-top: 1px solid var(--glass-border); margin: 2rem 0;">
+                <a href="/" style="display: block; padding: 1rem 0; color: var(--accent);">⬅️ Retour au site</a>
+                <a href="/public/logout.php" style="display: block; padding: 1rem 0; color: #ef4444;">🚪 Déconnexion</a>
+            </nav>
+        </aside>
+
+        <main class="main-content">
+            <header style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 3rem;">
+                <h1 class="font-title">Tableau de bord</h1>
+                <div style="display: flex; gap: 1rem;">
+                    <button class="btn btn-primary">➕ Ajouter Livre</button>
+                    <button class="btn btn-accent">📥 Export CSV</button>
+                </div>
+            </header>
+
+            <div class="kpi-grid">
+                <div class="glass-card kpi-card">
+                    <h4>Total Livres</h4>
+                    <div class="value"><?php echo $stats['total_livres']; ?></div>
+                </div>
+                <div class="glass-card kpi-card" style="border-left-color: #27ae60;">
+                    <h4>Disponibles</h4>
+                    <div class="value"><?php echo $stats['livres_disponibles']; ?></div>
+                </div>
+                <div class="glass-card kpi-card" style="border-left-color: #3498db;">
+                    <h4>Emprunts Actifs</h4>
+                    <div class="value"><?php echo $stats['emprunts_en_cours']; ?></div>
+                </div>
+                <div class="glass-card kpi-card" style="border-left-color: #e74c3c;">
+                    <h4>En Retard</h4>
+                    <div class="value"><?php echo $stats['emprunts_en_retard']; ?></div>
+                </div>
+            </div>
+
+            <?php if (!empty($retards)): ?>
+                <section class="glass-card" style="padding: 2rem; margin-bottom: 3rem; border-left: 4px solid #e74c3c;">
+                    <h2 style="color: #e74c3c; margin-bottom: 1.5rem;">⚠️ Emprunts en retard</h2>
+                    <table class="admin-table">
+                        <thead>
+                            <tr>
+                                <th>Livre</th>
+                                <th>Membre</th>
+                                <th>Tél</th>
+                                <th>Prévu le</th>
+                                <th>Retard</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($retards as $r): ?>
+                                <tr>
+                                    <td><?php echo htmlspecialchars($r['titre']); ?></td>
+                                    <td><?php echo htmlspecialchars($r['nom'] . ' ' . $r['prenom']); ?></td>
+                                    <td><?php echo htmlspecialchars($r['telephone']); ?></td>
+                                    <td><?php echo date('d/m/Y', strtotime($r['date_retour_prevue'])); ?></td>
+                                    <td style="color: #ef4444; font-weight: bold;"><?php echo $r['jours_retard']; ?> j</td>
+                                    <td>
+                                        <form method="POST">
+                                            <input type="hidden" name="csrf_token" value="<?php echo $_SESSION[CSRF_TOKEN_NAME]; ?>">
+                                            <input type="hidden" name="emprunt_id" value="<?php echo $r['id']; ?>">
+                                            <button type="submit" name="action" value="marquer_rendu" class="btn btn-primary" style="padding: 5px 10px; font-size: 0.8rem;">Rendu</button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </section>
+            <?php endif; ?>
+
+            <div class="chart-row">
+                <div class="chart-card">
+                    <h3>Livres par catégorie</h3>
+                    <canvas id="catChart" style="margin-top: 2rem;"></canvas>
+                </div>
+                <div class="chart-card">
+                    <h3>Inscriptions (30j)</h3>
+                    <canvas id="regChart" style="margin-top: 2rem;"></canvas>
+                </div>
+            </div>
+
+            <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 2rem;">
+                <div class="glass-card" style="padding: 2rem;">
+                    <h3>Top 10 Livres les mieux notés</h3>
+                    <table class="admin-table">
+                        <thead>
+                            <tr>
+                                <th>Titre</th>
+                                <th>Auteur</th>
+                                <th>Note</th>
+                                <th>Avis</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach($top_books as $book): ?>
+                                <tr>
+                                    <td><strong><?php echo htmlspecialchars($book['titre']); ?></strong></td>
+                                    <td><?php echo htmlspecialchars($book['auteur']); ?></td>
+                                    <td style="color: var(--accent); font-weight: bold;"><?php echo round($book['avg_note'], 1); ?> ★</td>
+                                    <td><?php echo $book['nb_avis']; ?></td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="glass-card" style="padding: 2rem; margin-bottom: 2rem;">
+                    <h3>Dernières activités</h3>
+                    <table class="admin-table">
+                        <thead>
+                            <tr>
+                                <th>Action</th>
+                                <th>Date</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($logs as $log): ?>
+                                <tr>
+                                    <td><strong><?php echo htmlspecialchars($log['action']); ?></strong></td>
+                                    <td><?php echo date('d/m H:i', strtotime($log['created_at'])); ?></td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="glass-card" style="padding: 2rem;">
+                    <h3>Derniers inscrits</h3>
+                    <div style="margin-top: 1.5rem;">
+                        <?php foreach($latest_members as $m):
+                            $init = strtoupper(substr($m['prenom'], 0, 1) . substr($m['nom'], 0, 1));
+                        ?>
+                            <div style="display: flex; align-items: center; gap: 1rem; margin-bottom: 1.5rem;">
+                                <div class="member-avatar"><?php echo $init; ?></div>
+                                <div style="flex: 1;">
+                                    <div style="font-weight: bold;"><?php echo htmlspecialchars($m['prenom'] . ' ' . $m['nom']); ?></div>
+                                    <small style="color: var(--text-muted);"><?php echo htmlspecialchars($m['email']); ?></small>
+                                </div>
+                                <span class="badge" style="background: rgba(124,58,237,0.1); color: var(--primary); font-size: 0.6rem;">
+                                    <?php echo $m['role']; ?>
+                                </span>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                    <button class="btn" style="width: 100%; background: var(--glass); margin-top: 1rem;">Voir tous les membres</button>
+                </div>
+            </div>
+        </main>
     </div>
 
-    <main class="admin-main">
-        <header class="page-header">
-            <h1>Tableau de bord</h1>
-            <p>Aperçu global de la bibliothèque</p>
-        </header>
-
-        <div class="stats-grid">
-            <div class="stat-card">
-                <h3>Total Livres</h3>
-                <div class="value"><?php echo $stats['total_livres']; ?></div>
-            </div>
-            <div class="stat-card">
-                <h3>Disponibles</h3>
-                <div class="value" style="color: #27ae60;"><?php echo $stats['livres_disponibles']; ?></div>
-            </div>
-            <div class="stat-card">
-                <h3>Emprunts Actifs</h3>
-                <div class="value" style="color: #3498db;"><?php echo $stats['emprunts_en_cours']; ?></div>
-            </div>
-            <div class="stat-card">
-                <h3>Membres</h3>
-                <div class="value"><?php echo $stats['total_membres']; ?></div>
-            </div>
-            <div class="stat-card">
-                <h3>En Retard</h3>
-                <div class="value" style="color: #e74c3c;"><?php echo $stats['emprunts_en_retard']; ?></div>
-            </div>
-        </div>
-
-        <?php if (!empty($retards)): ?>
-            <section class="alert-retard">
-                <h2>⚠️ Emprunts en retard</h2>
-                <table class="admin-table">
-                    <thead>
-                        <tr>
-                            <th>Livre</th>
-                            <th>Membre</th>
-                            <th>Tél</th>
-                            <th>Prévu le</th>
-                            <th>Retard</th>
-                            <th>Action</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <?php foreach ($retards as $r): ?>
-                            <tr>
-                                <td><?php echo htmlspecialchars($r['titre']); ?></td>
-                                <td><?php echo htmlspecialchars($r['nom'] . ' ' . $r['prenom']); ?></td>
-                                <td><?php echo htmlspecialchars($r['telephone']); ?></td>
-                                <td><?php echo date('d/m/Y', strtotime($r['date_retour_prevue'])); ?></td>
-                                <td style="color: red; font-weight: bold;"><?php echo $r['jours_retard']; ?> j</td>
-                                <td>
-                                    <form method="POST">
-                                        <input type="hidden" name="csrf_token" value="<?php echo $_SESSION[CSRF_TOKEN_NAME]; ?>">
-                                        <input type="hidden" name="emprunt_id" value="<?php echo $r['id']; ?>">
-                                        <button type="submit" name="action" value="marquer_rendu" class="btn btn-add">Rendu</button>
-                                    </form>
-                                </td>
-                            </tr>
-                        <?php endforeach; ?>
-                    </tbody>
-                </table>
-            </section>
-        <?php endif; ?>
-
-        <div class="dashboard-row">
-            <div class="chart-container">
-                <h3>Activité des emprunts (6 mois)</h3>
-                <canvas id="empruntsChart"></canvas>
-            </div>
-
-            <div class="top-books">
-                <h3>Top 5 Livres</h3>
-                <?php
-                $max_emprunts = !empty($stats['top_livres']) ? $stats['top_livres'][0]['nb_emprunts'] : 1;
-                foreach ($stats['top_livres'] as $book):
-                    $percent = ($book['nb_emprunts'] / $max_emprunts) * 100;
-                ?>
-                    <div style="margin-bottom: 1.5rem;">
-                        <div style="display: flex; justify-content: space-between; font-size: 0.9rem;">
-                            <span><?php echo htmlspecialchars($book['titre']); ?></span>
-                            <strong><?php echo $book['nb_emprunts']; ?></strong>
-                        </div>
-                        <div class="progress-bar">
-                            <div class="progress-fill" style="width: <?php echo $percent; ?>%;"></div>
-                        </div>
-                    </div>
-                <?php endforeach; ?>
-            </div>
-        </div>
-
-        <section>
-            <h3>Dernières activités</h3>
-            <table class="admin-table">
-                <thead>
-                    <tr>
-                        <th>Action</th>
-                        <th>Description</th>
-                        <th>Date</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <?php foreach ($logs as $log): ?>
-                        <tr>
-                            <td><strong><?php echo htmlspecialchars($log['action']); ?></strong></td>
-                            <td><?php echo htmlspecialchars($log['description']); ?></td>
-                            <td><?php echo date('d/m/Y H:i', strtotime($log['created_at'])); ?></td>
-                        </tr>
-                    <?php endforeach; ?>
-                </tbody>
-            </table>
-        </section>
-    </main>
-
     <script>
-        const ctx = document.getElementById('empruntsChart').getContext('2d');
-        const data = <?php echo json_encode($stats['emprunts_par_mois']); ?>;
+        // Cat Chart
+        const catCtx = document.getElementById('catChart').getContext('2d');
+        new Chart(catCtx, {
+            type: 'bar',
+            data: {
+                labels: <?php echo json_encode(array_column($cat_data, 'categorie')); ?>,
+                datasets: [{
+                    label: 'Livres',
+                    data: <?php echo json_encode(array_column($cat_data, 'nb')); ?>,
+                    backgroundColor: '#7c3aed',
+                    borderRadius: 5
+                }]
+            },
+            options: {
+                plugins: { legend: { display: false } },
+                scales: {
+                    y: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#94a3b8' } },
+                    x: { grid: { display: false }, ticks: { color: '#94a3b8' } }
+                }
+            }
+        });
 
-        new Chart(ctx, {
+        // Reg Chart
+        const regCtx = document.getElementById('regChart').getContext('2d');
+        new Chart(regCtx, {
             type: 'line',
             data: {
-                labels: Object.keys(data),
+                labels: <?php echo json_encode(array_column($reg_data, 'd')); ?>,
                 datasets: [{
-                    label: 'Emprunts',
-                    data: Object.values(data),
-                    borderColor: '#3498db',
-                    backgroundColor: 'rgba(52, 152, 219, 0.1)',
+                    label: 'Inscriptions',
+                    data: <?php echo json_encode(array_column($reg_data, 'nb')); ?>,
+                    borderColor: '#f59e0b',
+                    backgroundColor: 'rgba(245, 158, 11, 0.1)',
                     fill: true,
                     tension: 0.4
                 }]
             },
             options: {
-                responsive: true,
+                plugins: { legend: { display: false } },
                 scales: {
-                    y: { beginAtZero: true, grid: { color: '#f0f0f0' } },
-                    x: { grid: { display: false } }
-                },
-                plugins: { legend: { display: false } }
+                    y: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#94a3b8' } },
+                    x: { grid: { display: false }, ticks: { color: '#94a3b8' } }
+                }
             }
         });
     </script>
