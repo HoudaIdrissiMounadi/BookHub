@@ -15,86 +15,121 @@ $books = get_books($pdo, $search, $category, $sort_by, $limit, $offset);
 $total_books = count_books($pdo, $search, $category);
 $total_pages = ceil($total_books / $limit);
 $categories = get_categories($pdo);
+$total_categories = count($categories);
 ?>
 <!DOCTYPE html>
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Administration - Bibliothèque</title>
+    <title>Dashboard Admin - BookHub</title>
     <link rel="stylesheet" href="../assets/css/style.css">
 </head>
-<body>
-    <header class="admin-header">
-        <div class="container">
-            <h1>Panel Admin</h1>
-            <nav>
-                <a href="../index.php">Voir le site</a>
-                <a href="logout.php" class="logout-btn">Déconnexion</a>
-            </nav>
+<body class="admin-body">
+    <aside class="sidebar">
+        <div class="sidebar-logo logo">
+            <i class="fas fa-book-open"></i>
+            <span>BookHub</span>
         </div>
-    </header>
+        <nav class="sidebar-nav">
+            <a href="index.php" class="active"><i class="fas fa-tachometer-alt"></i> <span>Dashboard</span></a>
+            <a href="add_book.php"><i class="fas fa-plus-circle"></i> <span>Ajouter</span></a>
+            <a href="../index.php"><i class="fas fa-globe"></i> <span>Voir le site</span></a>
+            <a href="logout.php" style="margin-top: auto; color: var(--danger);"><i class="fas fa-sign-out-alt"></i> <span>Déconnexion</span></a>
+        </nav>
+    </aside>
 
-    <main class="container admin-main">
-        <div class="admin-actions">
-            <h2>Gestion des livres</h2>
-            <a href="add_book.php" class="btn btn-add">Ajouter un livre</a>
+    <main class="admin-content">
+        <header style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 40px;">
+            <h1 class="font-title">Tableau de bord</h1>
+            <div style="display: flex; align-items: center; gap: 20px;">
+                <form action="index.php" method="GET" class="search-container" style="background: rgba(255,255,255,0.05); border-color: rgba(255,255,255,0.1);">
+                    <i class="fas fa-search"></i>
+                    <input type="text" name="search" placeholder="Filtrer les livres..." value="<?php echo htmlspecialchars($search); ?>">
+                </form>
+                <div style="display: flex; align-items: center; gap: 10px;">
+                    <img src="https://ui-avatars.com/api/?name=Admin&background=6C63FF&color=fff" alt="Avatar" style="width: 40px; height: 40px; border-radius: 50%;">
+                    <span>Administrateur</span>
+                </div>
+            </div>
+        </header>
+
+        <section class="stats-grid">
+            <div class="stat-card">
+                <div class="stat-icon purple"><i class="fas fa-book"></i></div>
+                <div class="stat-info">
+                    <h4>Total Livres</h4>
+                    <span><?php echo $total_books; ?></span>
+                </div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon rose"><i class="fas fa-tags"></i></div>
+                <div class="stat-info">
+                    <h4>Catégories</h4>
+                    <span><?php echo $total_categories; ?></span>
+                </div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon green"><i class="fas fa-users"></i></div>
+                <div class="stat-info">
+                    <h4>Membres</h4>
+                    <span>1,240</span>
+                </div>
+            </div>
+        </section>
+
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+            <h2 class="font-title" style="color: var(--white);">Gestion de la Bibliothèque</h2>
+            <a href="add_book.php" class="btn btn-success"><i class="fas fa-plus"></i> Nouveau Livre</a>
         </div>
 
         <?php if (isset($_GET['msg'])): ?>
-            <div class="alert success"><?php echo htmlspecialchars($_GET['msg']); ?></div>
+            <div style="background: var(--success); color: white; padding: 15px; border-radius: var(--radius-sm); margin-bottom: 20px;">
+                <i class="fas fa-check-circle"></i> <?php echo htmlspecialchars($_GET['msg']); ?>
+            </div>
         <?php endif; ?>
 
-        <section class="filters">
-            <form action="index.php" method="GET" class="filter-form">
-                <input type="text" name="search" placeholder="Rechercher..." value="<?php echo htmlspecialchars($search); ?>">
-                <select name="category">
-                    <option value="">Toutes les catégories</option>
-                    <?php foreach ($categories as $cat): ?>
-                        <option value="<?php echo htmlspecialchars($cat); ?>" <?php echo $category === $cat ? 'selected' : ''; ?>>
-                            <?php echo htmlspecialchars($cat); ?>
-                        </option>
-                    <?php endforeach; ?>
-                </select>
-                <button type="submit" class="btn">Filtrer</button>
-            </form>
-        </section>
-
-        <table class="admin-table">
-            <thead>
-                <tr>
-                    <th>Image</th>
-                    <th>Titre</th>
-                    <th>Auteur</th>
-                    <th>Année</th>
-                    <th>Catégorie</th>
-                    <th>Actions</th>
-                </tr>
-            </thead>
-            <tbody>
-                <?php foreach ($books as $book): ?>
+        <div class="table-container">
+            <table class="modern-table">
+                <thead>
                     <tr>
-                        <td>
-                            <?php if ($book['image']): ?>
-                                <img src="../uploads/<?php echo htmlspecialchars($book['image']); ?>" alt="Couverture" class="thumb">
-                            <?php else: ?>
-                                <div class="no-img-thumb">N/A</div>
-                            <?php endif; ?>
-                        </td>
-                        <td><?php echo htmlspecialchars($book['titre']); ?></td>
-                        <td><?php echo htmlspecialchars($book['auteur']); ?></td>
-                        <td><?php echo htmlspecialchars($book['annee']); ?></td>
-                        <td><?php echo htmlspecialchars($book['categorie']); ?></td>
-                        <td class="actions">
-                            <a href="edit_book.php?id=<?php echo $book['id']; ?>" class="btn-edit">Modifier</a>
-                            <a href="delete_book.php?id=<?php echo $book['id']; ?>" class="btn-delete" onclick="return confirm('Êtes-vous sûr de vouloir supprimer ce livre ?');">Supprimer</a>
-                        </td>
+                        <th>Livre</th>
+                        <th>Auteur</th>
+                        <th>Année</th>
+                        <th>Catégorie</th>
+                        <th>Actions</th>
                     </tr>
-                <?php endforeach; ?>
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    <?php foreach ($books as $book): ?>
+                        <tr>
+                            <td>
+                                <div style="display: flex; align-items: center; gap: 15px;">
+                                    <?php if ($book['image']): ?>
+                                        <img src="../uploads/<?php echo htmlspecialchars($book['image']); ?>" alt="Couverture" class="thumb-admin">
+                                    <?php else: ?>
+                                        <div class="thumb-admin" style="background: #eee; display: flex; align-items: center; justify-content: center; color: #ccc;">
+                                            <i class="fas fa-image"></i>
+                                        </div>
+                                    <?php endif; ?>
+                                    <span style="font-weight: 600;"><?php echo htmlspecialchars($book['titre']); ?></span>
+                                </div>
+                            </td>
+                            <td><?php echo htmlspecialchars($book['auteur']); ?></td>
+                            <td><span style="background: #f1f2f6; padding: 4px 10px; border-radius: 15px; font-size: 0.85rem;"><?php echo htmlspecialchars($book['annee']); ?></span></td>
+                            <td><?php echo htmlspecialchars($book['categorie']); ?></td>
+                            <td>
+                                <div style="display: flex; gap: 10px;">
+                                    <a href="edit_book.php?id=<?php echo $book['id']; ?>" class="btn-edit" style="padding: 8px; border-radius: 8px; text-decoration: none;"><i class="fas fa-pencil-alt"></i></a>
+                                    <a href="delete_book.php?id=<?php echo $book['id']; ?>" class="btn-danger" style="padding: 8px; border-radius: 8px; text-decoration: none;" onclick="return confirm('Êtes-vous sûr de vouloir supprimer ce livre ?');"><i class="fas fa-trash"></i></a>
+                                </div>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
 
-        <!-- Pagination -->
         <?php if ($total_pages > 1): ?>
             <div class="pagination">
                 <?php for ($i = 1; $i <= $total_pages; $i++): ?>
